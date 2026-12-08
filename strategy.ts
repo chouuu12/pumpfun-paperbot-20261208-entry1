@@ -24,6 +24,8 @@ export interface Params {
   minBuyLamports: number;
   /** Lamports for the single confirmation add. */
   addLamports: number;
+  /** Most add-on buys per coin (1 = the single confirmation add). */
+  maxAdds: number;
   /** An add needs the price at least this far (bps) above the entry decision price. */
   addStepBps: number;
   /** An add waits this many slots after the first buy was decided. */
@@ -74,13 +76,14 @@ export interface Params {
 }
 
 export const DEFAULT_PARAMS: Params = {
-  minAge: 1,
+  minAge: 0,
   maxAge: 3,
   stakeLamports: 100_000_000,
   minBuyLamports: 5_000_000,
-  addLamports: 100_000_000,
-  addStepBps: 1_000,
-  addDelay: 2,
+  addLamports: 1_000_000_000,
+  maxAdds: 6,
+  addStepBps: 500,
+  addDelay: 1,
   minRealSol: 500_000_000,
   maxRealSol: 20_000_000_000,
   maxDevBuy: 2_000_000_000,
@@ -95,14 +98,14 @@ export const DEFAULT_PARAMS: Params = {
   minRecentBuyers: 2,
   skipDevSold: true,
   buySlippageBps: 10_000,
-  tp1Bps: 1_800,
-  tp1PartBps: 5_000,
+  tp1Bps: 2_500,
+  tp1PartBps: 2_500,
   slAfterTp1Bps: -500,
   tpBps: 3_000,
-  slBps: 1_000,
+  slBps: 2_000,
   trailArmBps: 2_000,
   trailBps: 1_000,
-  maxHold: 15,
+  maxHold: 30,
   exitOnDevSell: true,
   staleSlots: 20,
   exitFlowLamports: 500_000_000,
@@ -316,7 +319,8 @@ export function createStrategy(params: Params = DEFAULT_PARAMS): Strategy {
               selling.add(mint);
               h.tookTp1 = true;
               h.best = 0n;
-              if (c !== undefined) c.done = true;
+              // Do NOT mark the coin done: a partial take-profit must not stop
+              // pyramiding into a runner that keeps climbing.
               continue;
             }
           }
@@ -351,7 +355,7 @@ export function createStrategy(params: Params = DEFAULT_PARAMS): Strategy {
         }
         if (age < P.minAge) continue;
         if (isAdd) {
-          if (c.buysSent > 1) continue;
+          if (c.buysSent > P.maxAdds) continue;
           if (!state.positions.has(c.mint) || selling.has(c.mint) || hasPendingBuy(state, c.mint)) continue;
         } else if (open >= state.hello.caps.max_open_positions) {
           continue;
